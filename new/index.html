@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Interview Pro</title>
+  <meta name="description" content="Interactive AI interview practice with live feedback, recordings and reports." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --glass: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.2);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(99, 102, 241, 0.5) rgba(0, 0, 0, 0.2);
+    }
+
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    *::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 10px;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.5);
+      border-radius: 10px;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.8);
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: white;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .glass {
+      background: var(--glass);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    }
+    .avatar-container {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 60px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 50%, #1e293b 100%);
+    }
+
+    #interviewerAvatar {
+      width: 380px;
+      height: 380px;
+      object-fit: contain;
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      filter: drop-shadow(0 25px 50px rgba(99, 102, 241, 0.4));
+      z-index: 1;
+      animation: floatAvatar 6s ease-in-out infinite;
+    }
+
+    @keyframes floatAvatar {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-15px); }
+    }
+
+    .speaking #interviewerAvatar {
+      animation: speakShake 0.2s ease-in-out infinite, floatAvatar 6s ease-in-out infinite;
+      transform: scale(1.05);
+      filter: drop-shadow(0 25px 50px rgba(99, 102, 241, 0.6)) drop-shadow(0 0 30px rgba(99, 102, 241, 0.5));
+    }
+
+    @keyframes speakShake {
+      0%, 100% { transform: translateX(0) rotate(0deg) scale(1.05); }
+      25% { transform: translateX(-5px) rotate(-2deg) scale(1.05); }
+      75% { transform: translateX(5px) rotate(2deg) scale(1.05); }
+    }
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(60px);
+      opacity: 0.4;
+      animation: float 15s infinite;
+    }
+    .b1 { width: 400px; height: 400px; background: #7c3aed; top: 10%; left: 10%; }
+    .b2 { width: 500px; height: 500px; background: #3b82f6; bottom: 10%; right: 10%; animation-delay: 5s; }
+    .b3 { width: 350px; height: 350px; background: #ec4899; top: 50%; left: 50%; animation-delay: 10s; }
+    @keyframes float {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(30px, -30px); }
+    }
+    .pip {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      width: 220px;
+      height: 165px;
+      z-index: 100;
+      border: 3px solid rgba(255, 255, 255, 0.9);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 15px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.1) inset;
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      backdrop-filter: blur(10px);
+    }
+
+    .pip:hover {
+      transform: scale(1.08) translateY(-5px);
+      box-shadow: 0 20px 50px rgba(99, 102, 241, 0.5), 0 0 0 2px rgba(99, 102, 241, 0.5) inset;
+      border-color: rgba(99, 102, 241, 0.9);
+    }
+    .confidence-meter {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      width: 180px;
+      z-index: 100;
+      background: rgba(0,0,0,0.8);
+      padding: 15px;
+      border-radius: 12px;
+    }
+    .control-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid;
+      font-size: 1.1rem;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .control-btn:hover {
+      transform: scale(1.15) translateY(-2px);
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4);
+      border-color: var(--primary);
+    }
+
+    .control-btn:active {
+      transform: scale(0.95);
+      transition: all 0.1s;
+    }
+
+    .control-btn::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.2);
+      transform: translate(-50%, -50%);
+      transition: width 0.6s, height 0.6s;
+    }
+
+    .control-btn:hover::before {
+      width: 100%;
+      height: 100%;
+    }
+    .bg-gradient-sidebar {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+    }
+    .reaction-float {
+      position: absolute;
+      font-size: 3rem;
+      animation: floatUp 3s ease-out forwards;
+      pointer-events: none;
+      z-index: 1000;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-200px); }
+    }
+    .raise-hand-indicator {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 5rem;
+      animation: handWave 0.5s ease-in-out infinite;
+      z-index: 90;
+      text-shadow: 0 0 20px rgba(255,255,255,0.8);
+    }
+    @keyframes handWave {
+      0%, 100% { transform: translate(-50%, -50%) rotate(-10deg); }
+      50% { transform: translate(-50%, -50%) rotate(10deg); }
+    }
+    .reactions-menu {
+      position: fixed;
+      bottom: 120px;
+      right: 50%;
+      transform: translateX(50%);
+      background: white;
+      border-radius: 30px;
+      padding: 10px;
+      display: none;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+      z-index: 1001;
+    }
+    .reactions-menu button {
+      background: none;
+      border: none;
+      font-size: 2rem;
+      cursor: pointer;
+      padding: 5px 10px;
+      transition: transform 0.2s;
+    }
+    .reactions-menu button:hover {
+      transform: scale(1.3);
+    }
+    @keyframes blink {
+      0%, 50%, 100% { opacity: 1; }
+      25%, 75% { opacity: 0.3; }
+    }
+    .nav-tabs {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .nav-tabs .nav-link {
+      color: #94a3b8;
+      border: none;
+      background: transparent;
+      transition: all 0.3s ease;
+      position: relative;
+      padding: 0.75rem 1.25rem;
+    }
+
+    .nav-tabs .nav-link:hover {
+      color: white;
+      background: rgba(99, 102, 241, 0.1);
+    }
+
+    .nav-tabs .nav-link.active {
+      color: white;
+      background: rgba(99, 102, 241, 0.2);
+      border-bottom: 3px solid var(--primary);
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+    }
+
+    .nav-tabs .nav-link.active::before {
+      content: '';
+      position: absolute;
+      bottom: -3px;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--primary);
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    .badge {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    .badge.cursor-pointer:hover {
+      transform: scale(1.08) translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .badge.cursor-pointer:active {
+      transform: scale(0.98);
+    }
+    /* Muted/Camera off indicators */
+    .control-btn.btn-danger {
+      animation: pulse-red 2s infinite;
+    }
+    @keyframes pulse-red {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+      50% { box-shadow: 0 0 0 8px rgba(220, 53, 69, 0); }
+    }
+    #cameraOffOverlay {
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .pip.camera-off {
+      border-color: #dc3545 !important;
+    }
+
+    /* Enhanced Button Styles */
+    .btn-success {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      border: none;
+      box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .btn-success:hover {
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(16, 185, 129, 0.6);
+    }
+
+    .btn-success:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.4);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border: none;
+      box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .btn-danger:hover {
+      background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(239, 68, 68, 0.6);
+    }
+
+    .btn-danger:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 10px rgba(239, 68, 68, 0.4);
+    }
+
+    .btn-outline-light:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.5);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
+      border: none;
+      box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, var(--primary-hover) 0%, #4338ca 100%);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(99, 102, 241, 0.6);
+    }
+
+    /* Top Bar Enhancement */
+    .bg-black {
+      background: linear-gradient(180deg, #000000 0%, #0f172a 100%) !important;
+      border-bottom: 1px solid rgba(99, 102, 241, 0.3);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Chat Bubble Animations */
+    .d-flex.mb-3 {
+      animation: slideUp 0.3s ease-out;
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Confidence Meter Enhancement */
+    .confidence-meter {
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Input Field Enhancement */
+    .form-control:focus, .form-control-sm:focus {
+      box-shadow: 0 0 0 0.25rem rgba(99, 102, 241, 0.25);
+      border-color: var(--primary);
+    }
+
+    /* Sidebar Gradient Enhancement */
+    .bg-gradient-sidebar {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 50%, #0a0f1e 100%) !important;
+      box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Modal Enhancement */
+    .modal-content {
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+
+    /* List Group Enhancement */
+    .list-group-item {
+      transition: all 0.3s ease;
+    }
+
+    .list-group-item:hover {
+      background: rgba(99, 102, 241, 0.1) !important;
+      transform: translateX(5px);
+    }
+
+    /* Pulse Animation for Icons */
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+      50% {
+        transform: scale(1.1);
+        opacity: 0.8;
+      }
+    }
+
+    /* Loading Spinner Enhancement */
+    .spinner-border {
+      width: 3rem;
+      height: 3rem;
+      border-width: 0.3rem;
+    }
+
+    /* Small Button Enhancements */
+    .btn-sm {
+      transition: all 0.2s ease;
+    }
+
+    .btn-sm:hover {
+      transform: scale(1.05);
+    }
+
+    /* Input Group Styling */
+    .input-group-text {
+      transition: all 0.3s ease;
+    }
+
+    .form-control:focus + .input-group-text,
+    .input-group-text:has(+ .form-control:focus) {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+  </style>
+</head>
+<body class="bg-dark text-white">
+
+<div class="container-fluid p-0">
+  <!-- Top Bar -->
+  <div class="bg-black p-3 d-flex justify-content-between align-items-center shadow" style="height: 60px;">
+    <div class="d-flex align-items-center gap-3">
+      <h5 class="mb-0"><i class="fas fa-video text-primary"></i> Smart Interview Pro</h5>
+      <div class="input-group input-group-sm" style="width:220px;">
+        <span class="input-group-text bg-primary text-white border-0"><i class="fas fa-user"></i></span>
+        <input id="participantName" class="form-control form-control-sm" placeholder="Your name" value="Rahul Abhi" />
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+      <div class="badge bg-success px-3 py-2">
+        <i class="fas fa-video me-1"></i>
+        Meeting: <strong id="meetingId">-</strong>
+        <button id="copyMeetingBtn" class="btn btn-sm btn-light ms-2 py-0 px-2" title="Copy">
+          <i class="fas fa-copy"></i>
+        </button>
+      </div>
+      <small style="color: white !important;" id="timer" class="text-muted"><i class="fas fa-clock me-1 text-white"></i>00:00</small>
+      <button id="darkModeBtn" class="btn btn-outline-light btn-sm"><i class="fas fa-moon"></i></button>
+      <button id="fullscreenBtn" class="btn btn-outline-light btn-sm"><i class="fas fa-expand"></i></button>
+    </div>
+  </div>
+
+  <div class="row g-0">
+    <!-- Interviewer Avatar Area -->
+    <div class="col-lg-8 position-relative avatar-container">
+      <!-- Decorative blobs -->
+      <div class="blob b1"></div>
+      <div class="blob b2"></div>
+      <div class="blob b3"></div>
+
+      <!-- Avatar -->
+      <img id="interviewerAvatar" src="listen.png" alt="AI Interviewer">
+
+      <!-- Welcome Overlay (hidden initially) -->
+      <div id="welcomeOverlay" class="position-absolute top-50 start-50 translate-middle text-center" style="z-index: 50; display: none;">
+        <div class="glass p-5 rounded-4" style="min-width: 400px;">
+          <i class="fas fa-robot fa-4x mb-3 text-primary" style="animation: pulse 2s infinite;"></i>
+          <h2 class="mb-3">Welcome to Smart Interview Pro</h2>
+          <p class="text-muted mb-4">Your AI-powered interview practice platform</p>
+          <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <p class="mt-3 small text-muted">Initializing AI Interviewer...</p>
+        </div>
+      </div>
+
+      <!-- Confidence Meter -->
+      <div class="confidence-meter">
+        <canvas id="confidenceChart" height="100"></canvas>
+        <small class="d-block text-center mt-2">Confidence</small>
+      </div>
+
+      <!-- User Camera (PiP) -->
+      <div id="pip" class="pip" style="display:none;">
+        <video id="userCamera" autoplay playsinline muted class="w-100 h-100"></video>
+        <div class="position-absolute top-0 start-0 m-2 bg-black bg-opacity-75 rounded px-2 py-1">
+          <small>You</small>
+        </div>
+      </div>
+
+      <!-- Reactions Menu -->
+      <div id="reactionsMenu" class="reactions-menu">
+        <button onclick="sendReaction('👍')">👍</button>
+        <button onclick="sendReaction('👏')">👏</button>
+        <button onclick="sendReaction('❤️')">❤️</button>
+        <button onclick="sendReaction('😂')">😂</button>
+        <button onclick="sendReaction('🎉')">🎉</button>
+        <button onclick="sendReaction('🔥')">🔥</button>
+      </div>
+    </div>
+
+    <!-- Sidebar: Chat + Transcript + Controls -->
+    <div class="col-lg-4 d-flex flex-column bg-gradient-sidebar">
+      <!-- Status Badge -->
+      <div class="d-flex justify-content-center py-3 border-bottom">
+        <div id="statusBadge" class="badge bg-success fs-5 px-4 py-2 shadow cursor-pointer" style="cursor: pointer; transition: all 0.3s ease;">
+          Ready
+        </div>
+      </div>
+
+      <!-- Participants Panel -->
+      <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
+        <div>
+          <strong><i class="fas fa-users me-2"></i>Participants</strong>
+          <div class="small text-muted">2 in meeting</div>
+        </div>
+        <div class="d-flex gap-2">
+          <button id="layoutToggleBtn" class="btn btn-sm btn-outline-light" title="Layout">
+            <i class="fas fa-th-large"></i>
+          </button>
+          <button id="screenShareBtn" class="btn btn-sm btn-outline-warning" title="Share Screen">
+            <i class="fas fa-desktop"></i>
+          </button>
+          <button id="raiseHandBtn" class="btn btn-sm btn-outline-info" title="Raise Hand">
+            <i class="fas fa-hand-paper"></i>
+          </button>
+          <button id="participantsModalBtn" class="btn btn-sm btn-outline-light" title="View All" data-bs-toggle="modal" data-bs-target="#participantsModal">
+            <i class="fas fa-list"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <ul class="nav nav-tabs bg-transparent px-2" role="tablist">
+        <li class="nav-item">
+          <a class="nav-link active" data-bs-toggle="tab" href="#chat">
+            <i class="fas fa-comments me-1"></i>Chat
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" data-bs-toggle="tab" href="#transcript">
+            <i class="fas fa-file-alt me-1"></i>Transcript
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" data-bs-toggle="tab" href="#questions">
+            <i class="fas fa-question-circle me-1"></i>Questions
+          </a>
+        </li>
+      </ul>
+
+      <div class="tab-content flex-grow-1 overflow-auto p-3" style="max-height: calc(100vh - 380px);">
+        <!-- Chat -->
+        <div class="tab-pane fade show active" id="chat">
+          <div id="chatBox" class="mb-3"></div>
+          <!-- Live Captions -->
+          <div id="captionsBox" class="small bg-dark p-2 rounded mb-2" style="min-height:50px; border: 1px solid #374151;">
+            <small class="text-muted"><i class="fas fa-closed-captioning me-1"></i>Live captions appear here...</small>
+          </div>
+          <div class="input-group">
+            <input id="chatInput" class="form-control form-control-sm" placeholder="Type a message..." />
+            <button id="sendBtn" class="btn btn-primary btn-sm">
+              <i class="fas fa-paper-plane"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Transcript -->
+        <div class="tab-pane fade" id="transcript">
+          <div id="transcriptBox" class="small text-muted"></div>
+        </div>
+
+        <!-- Questions -->
+        <div class="tab-pane fade" id="questions">
+          <ol id="questionList" class="list-group list-group-flush"></ol>
+        </div>
+      </div>
+
+      <!-- Bottom Controls -->
+      <div class="p-3 border-top bg-black">
+        <!-- Primary Actions -->
+        <div class="d-flex justify-content-center gap-3 mb-3">
+          <button id="startBtn" class="btn btn-success rounded-pill px-4 shadow">
+            <i class="fas fa-play"></i> Start
+          </button>
+          <button id="stopBtn" class="btn btn-danger rounded-pill px-4 shadow" disabled>
+            <i class="fas fa-stop"></i> End
+          </button>
+          <button id="leaveBtn" class="btn btn-outline-light rounded-pill px-3">
+            <i class="fas fa-sign-out-alt"></i> Leave
+          </button>
+        </div>
+
+        <!-- Media Controls -->
+        <div class="d-flex justify-content-center gap-3 align-items-center">
+          <div class="text-center">
+            <button id="muteBtn" class="control-btn btn btn-outline-light">
+              <i class="fas fa-microphone"></i>
+            </button>
+            <div style="font-size: 0.65rem; margin-top: 2px;">Mute</div>
+          </div>
+          <div class="text-center">
+            <button id="cameraBtn" class="control-btn btn btn-outline-light">
+              <i class="fas fa-video"></i>
+            </button>
+            <div style="font-size: 0.65rem; margin-top: 2px;">Video</div>
+          </div>
+          <div class="text-center">
+            <button id="positionBtn" class="control-btn btn btn-outline-light">
+              <i class="fas fa-arrows-alt"></i>
+            </button>
+            <div style="font-size: 0.65rem; margin-top: 2px;">Position</div>
+          </div>
+          <div class="text-center">
+            <button id="captionsToggleBtn" class="control-btn btn btn-outline-light">
+              <i class="fas fa-closed-captioning"></i>
+            </button>
+            <div style="font-size: 0.65rem; margin-top: 2px;">Captions</div>
+          </div>
+          <div class="text-center">
+            <button id="reactionsBtn" class="control-btn btn btn-outline-light">
+              <i class="fas fa-smile"></i>
+            </button>
+            <div style="font-size: 0.65rem; margin-top: 2px;">React</div>
+          </div>
+          <div class="text-center">
+            <button id="recordBtn" class="control-btn btn btn-outline-warning">
+              <i class="fas fa-circle"></i>
+            </button>
+            <div style="font-size: 0.65rem; margin-top: 2px;">Record</div>
+          </div>
+        </div>
+
+        <div class="text-center mt-2">
+          <small id="recordingText" class="text-danger fw-bold" style="display:none;">
+            <i class="fas fa-circle me-1" style="animation: blink 1s infinite;"></i>
+            Recording...
+          </small>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Result Modal -->
+<div class="modal fade" id="resultModal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content bg-dark text-white border-0 rounded-4">
+      <div class="modal-header border-0">
+        <h3><i class="fas fa-trophy text-warning"></i> Interview Report</h3>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="reportBody"></div>
+      <div class="modal-footer border-0">
+        <button id="downloadPDF" class="btn btn-primary">
+          <i class="fas fa-download"></i> Download PDF
+        </button>
+        <button id="exportTranscriptBtn" class="btn btn-secondary">
+          <i class="fas fa-file-export"></i> Export Transcript
+        </button>
+        <button id="replayBtn" class="btn btn-success">
+          <i class="fas fa-play"></i> Replay
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Participants Modal -->
+<div class="modal fade" id="participantsModal" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content bg-dark text-white border-0">
+      <div class="modal-header border-0">
+        <h5><i class="fas fa-users"></i> Participants</h5>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="participantsList">
+        <!-- Filled dynamically -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

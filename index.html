@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Zoom AI Interview Pro</title>
+  <meta name="description" content="Interactive AI interview practice with live feedback, recordings and reports." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet"/>
+  <link href="style.css" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-dark text-white">
+
+<div class="container-fluid p-0">
+  <!-- Top Bar -->
+  <div class="bg-black p-3 d-flex justify-content-between align-items-center shadow">
+    <div>
+      <h4 class="mb-0"><i class="fas fa-video text-primary"></i> Zoom AI Interview</h4>
+      <small id="timer" class="text-muted">00:00</small>
+    </div>
+    <div>
+      <button id="darkModeBtn" class="btn btn-outline-light btn-sm"><i class="fas fa-moon"></i></button>
+      <button id="fullscreenBtn" class="btn btn-outline-light btn-sm ms-2"><i class="fas fa-expand"></i></button>
+    </div>
+  </div>
+
+  <div class="row g-0 flex-grow-1">
+    <!-- Interviewer Video -->
+    <div class="col-lg-8 position-relative bg-black interviewer-container">
+      <video id="interviewerVideo" class="w-100 vh-100 video-transition" loop muted playsinline></video>
+
+      <!-- Decorative animated blobs -->
+      <div class="decor-blobs" aria-hidden="true">
+        <span class="blob b1"></span>
+        <span class="blob b2"></span>
+        <span class="blob b3"></span>
+      </div>
+      
+      <!-- User Camera (PiP) -->
+      <div id="pip" class="position-absolute pip reveal" style="bottom:24px; right:24px; width: 220px; height: 165px; display: none;">
+        <div class="pip-frame rounded-3 shadow-lg border border-2" style="width:100%;height:100%;overflow:hidden;position:relative;background:#000;">
+          <div class="pip-handle" title="Drag to reposition" aria-hidden="true">⠿</div>
+          <video id="userCamera" autoplay playsinline muted class="w-100 h-100 rounded-3"></video>
+          <div class="pip-resize" title="Drag to resize" aria-hidden="true"></div>
+          <div class="position-absolute top-0 start-0 m-2 bg-black bg-opacity-50 rounded px-2 py-1 small text-white">
+            <small>You</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Confidence Meter -->
+      <div class="position-absolute top-0 start-0 m-4 bg-black bg-opacity-80 rounded-3 p-3" style="width: 180px;">
+        <canvas id="confidenceChart" height="100"></canvas>
+        <small class="text-center d-block mt-2">Confidence Score</small>
+      </div>
+
+    </div>
+
+    <!-- Sidebar: Chat + Transcript + Controls -->
+    <div class="col-lg-4 d-flex flex-column bg-gradient-sidebar">
+      <!-- Status Badge -->
+      <div class="d-flex justify-content-center py-3 border-bottom" style="z-index: 1000;">
+        <div id="statusBadge" class="badge bg-success fs-5 px-4 py-3 shadow-lg cursor-pointer" style="cursor: pointer; transition: all 0.3s ease;">Ready</div>
+      </div>
+      <!-- Participants panel -->
+      <div id="participantsPanel" class="p-3 border-bottom d-flex align-items-center gap-3">
+        <div>
+          <strong>Participants</strong>
+          <div id="participantCount" class="small text-muted">1 online</div>
+        </div>
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <button id="layoutToggleBtn" class="btn btn-sm btn-outline-light" title="Toggle layout"><i class="fas fa-th-large"></i></button>
+          <button id="screenShareBtn" class="btn btn-sm btn-outline-warning" title="Share screen"><i class="fas fa-desktop"></i></button>
+          <button id="raiseHandBtn" class="btn btn-sm btn-outline-info" title="Raise hand"><i class="fas fa-hand-paper"></i></button>
+        </div>
+      </div>
+      <!-- Tabs -->
+      <ul class="nav nav-tabs bg-black" role="tablist">
+        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#chat">Chat</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#transcript">Transcript</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#questions">Questions</a></li>
+      </ul>
+
+      <div class="tab-content flex-grow-1 overflow-auto p-3" style="max-height: calc(100vh - 220px);">
+        <!-- Chat -->
+        <div class="tab-pane fade show active" id="chat">
+          <div id="chatBox"></div>
+          <div class="chat-input mt-3 d-flex gap-2">
+            <input id="chatInput" class="form-control form-control-sm" placeholder="Type a message and press Enter" aria-label="Chat message" />
+            <button id="chatSendBtn" class="btn btn-sm btn-primary">Send</button>
+          </div>
+        </div>
+        <!-- Transcript -->
+        <div class="tab-pane fade" id="transcript">
+          <div id="transcriptBox" class="small text-muted"></div>
+        </div>
+        <!-- Questions -->
+        <div class="tab-pane fade" id="questions">
+          <ol id="questionList" class="list-group list-group-numbered"></ol>
+        </div>
+      </div>
+
+      <!-- Bottom Controls -->
+      <div class="p-3 border-top bg-black">
+        <div class="d-flex justify-content-center gap-3">
+          <button id="muteBtn" class="btn btn-outline-light rounded-circle" title="Mute">
+            <i class="fas fa-microphone"></i>
+          </button>
+          <button id="startBtn" class="btn btn-success rounded-pill px-4">
+            <i class="fas fa-play"></i> Start
+          </button>
+          <button id="stopBtn" class="btn btn-danger rounded-pill px-4" disabled>
+            <i class="fas fa-stop"></i> End
+          </button>
+          <button id="recordBtn" class="btn btn-outline-warning rounded-circle" title="Record">
+            <i class="fas fa-circle"></i>
+          </button>
+        </div>
+        <div class="text-center mt-2">
+          <small id="recordingText" class="text-danger" style="display:none;">
+            <i class="fas fa-circle"></i> Recording...
+          </small>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Result Modal -->
+<div class="modal fade" id="resultModal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content bg-dark text-white border-0 rounded-4">
+      <div class="modal-header border-0">
+        <h3><i class="fas fa-trophy text-warning"></i> Interview Report</h3>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="reportBody"></div>
+      <div class="modal-footer border-0">
+        <button id="downloadPDF" class="btn btn-primary"><i class="fas fa-download"></i> Download PDF</button>
+        <button id="replayBtn" class="btn btn-success"><i class="fas fa-play"></i> Replay Interview</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Local interactive script with animations -->
+<script src="script.js" defer></script>
+
+<script>
+// === CONFIG ===
+const questions = [
+  { q: "Tell me about yourself.", keywords: ["experience", "background", "skills", "passion"] },
+  { q: "Why do you want to work here?", keywords: ["company", "culture", "mission", "role"] },
+  { q: "What's your greatest achievement?", keywords: ["achievement", "result", "impact", "team"] },
+  { q: "How do you handle pressure?", keywords: ["pressure", "stress", "deadline", "calm"] },
+  { q: "Where do you see yourself in 5 years?", keywords: ["future", "growth", "career", "goals"] }
+];
+
+let currentQ = 0, score = 0, answers = [], transcript = [], startTime, timerInterval;
+let recognition, mediaRecorder, recordedChunks = [];
+let isMuted = false, isRecording = false;
+let synth = window.speechSynthesis;
+
+// DOM
+const video = document.getElementById('interviewerVideo');
+const userCamera = document.getElementById('userCamera');
+const pip = document.getElementById('pip');
+const chatBox = document.getElementById('chatBox');
+const transcriptBox = document.getElementById('transcriptBox');
+const questionList = document.getElementById('questionList');
+const statusBadge = document.getElementById('statusBadge');
+const timer = document.getElementById('timer');
+
+// Status Badge Click Handler
+statusBadge.addEventListener('click', async () => {
+  if (statusBadge.textContent === 'Ready') {
+    try {
+      // Check system readiness
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera access not supported');
+      }
+      
+      statusBadge.textContent = 'Checking system...';
+      statusBadge.className = 'badge bg-warning fs-5 px-4 py-3 shadow-lg';
+      
+      // Test camera access
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      stream.getTracks().forEach(track => track.stop()); // Release camera immediately
+      
+      // Test speech recognition
+      if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+        throw new Error('Speech recognition not supported');
+      }
+      
+      // All systems go
+      statusBadge.textContent = 'Start Interview';
+      statusBadge.className = 'badge bg-primary fs-5 px-4 py-3 shadow-lg cursor-pointer';
+      startBtn.click(); // Trigger interview start
+      
+    } catch (error) {
+      console.error('System check failed:', error);
+      statusBadge.textContent = 'System Error';
+      statusBadge.className = 'badge bg-danger fs-5 px-4 py-3 shadow-lg';
+      setTimeout(() => {
+        statusBadge.textContent = 'Ready';
+        statusBadge.className = 'badge bg-success fs-5 px-4 py-3 shadow-lg cursor-pointer';
+      }, 3000);
+    }
+  }
+});
+const confidenceChart = document.getElementById('confidenceChart');
+
+// Init
+video.src = "silent.mp4";
+video.play();
+
+// Camera
+navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+  .then(stream => {
+    userCamera.srcObject = stream;
+    pip.style.display = 'block';
+    setupRecorder(stream);
+  });
+
+// Recorder
+function setupRecorder(stream) {
+  mediaRecorder = new MediaRecorder(stream);
+  mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    document.getElementById('replayBtn').onclick = () => {
+      const win = window.open('', '_blank');
+      win.document.write(`
+        <video controls autoplay style="width:100%;height:100vh;background:#000;">
+          <source src="${url}" type="video/webm">
+        </video>
+      `);
+    };
+  };
+}
+
+// Enhanced confidence chart
+const ctx = confidenceChart.getContext('2d');
+const gauge = new Chart(ctx, {
+  type: 'doughnut',
+  data: { 
+    datasets: [{ 
+      data: [0, 100],
+      backgroundColor: [
+        'rgba(124, 58, 237, 0.9)',  // Primary color (matches theme)
+        'rgba(255, 255, 255, 0.05)'  // Background track
+      ],
+      borderWidth: 0,
+      borderRadius: 5
+    }] 
+  },
+  options: { 
+    cutout: '75%',
+    circumference: 270, // Create a gauge effect
+    rotation: -135,     // Start from top-left
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: {
+      duration: 1500,
+      easing: 'easeOutQuart'
+    },
+    plugins: { 
+      legend: { display: false },
+      tooltip: { enabled: false }
+    }
+  }
+});
+
+// Timer
+function updateTimer() {
+  const elapsed = Math.floor((Date.now() - startTime) / 1000);
+  const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const s = String(elapsed % 60).padStart(2, '0');
+  timer.textContent = `${m}:${s}`;
+}
+
+// Speak
+function speak(text) {
+  return new Promise(resolve => {
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 0.9;
+    
+    // Add speaking class to container
+    const container = document.querySelector('.interviewer-container');
+    if (container) container.classList.add('speaking');
+    utter.onstart = () => {
+      video.src = "talking.mp4";
+      video.play();
+      statusBadge.textContent = "Speaking";
+      statusBadge.className = "badge bg-warning fs-5 px-4 py-3";
+    };
+    utter.onend = () => {
+      // Remove speaking class and transition to silent mode
+      const container = document.querySelector('.interviewer-container');
+      if (container) container.classList.remove('speaking');
+      
+      // Fade transition to silent video
+      video.style.opacity = '0';
+      setTimeout(async () => {
+        video.src = "silent.mp4";
+        await video.play();
+        video.style.opacity = '1';
+      }, 300);
+      
+      statusBadge.textContent = "Listening";
+      statusBadge.className = "badge bg-success fs-5 px-4 py-3";
+      resolve();
+    };
+    synth.speak(utter);
+  });
+}
+
+// Add Message
+function addMessage(text, sender = 'bot') {
+  const bubble = `
+    <div class="d-flex ${sender === 'user' ? 'justify-content-end' : ''} mb-3">
+      <div class="p-3 rounded-3 ${sender === 'user' ? 'bg-primary' : 'bg-secondary'} text-white" style="max-width: 85%;">
+        <small>${sender === 'user' ? 'You' : 'Interviewer'}</small><br>
+        ${text}
+      </div>
+    </div>`;
+  chatBox.innerHTML += bubble;
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+// Transcript
+function addTranscript(text, speaker) {
+  transcript.push({ speaker, text, time: new Date().toLocaleTimeString() });
+  transcriptBox.innerHTML += `<div class="mb-2"><strong>${speaker}:</strong> ${text}</div>`;
+  transcriptBox.scrollTop = transcriptBox.scrollHeight;
+}
+
+// Recognition
+function startListening() {
+  try {
+    // Initialize speech recognition
+    if (!recognition) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        statusBadge.textContent = "Browser not supported";
+        statusBadge.className = "badge bg-danger fs-5 px-4 py-3";
+        throw new Error('Speech recognition not supported in this browser');
+      }
+      recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+    }
+
+    // Set up event handlers
+    recognition.onresult = e => {
+      try {
+        const text = e.results[0][0].transcript;
+        addMessage(text, 'user');
+        addTranscript(text, 'You');
+        analyzeAnswer(text);
+      } catch (error) {
+        console.error('Error processing speech result:', error);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      console.error('Speech recognition error:', event.error);
+      statusBadge.textContent = "Error - Retrying...";
+      statusBadge.className = "badge bg-danger fs-5 px-4 py-3";
+      setTimeout(askNext, 2000);
+    };
+
+    recognition.onend = () => {
+      console.log('Speech recognition ended');
+      if (currentQ < questions.length) {
+        statusBadge.textContent = "Processing...";
+        statusBadge.className = "badge bg-info fs-5 px-4 py-3";
+        setTimeout(askNext, 1000);
+      }
+    };
+
+    // Start listening
+    recognition.start();
+    statusBadge.textContent = "Listening...";
+    statusBadge.className = "badge bg-info fs-5 px-4 py-3";
+    
+  } catch (error) {
+    console.error('Error starting speech recognition:', error);
+    statusBadge.textContent = "Error - Click Start to retry";
+    statusBadge.className = "badge bg-danger fs-5 px-4 py-3";
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+  }
+}
+
+// Analyze
+function analyzeAnswer(answer) {
+  const keywords = questions[currentQ].keywords;
+  let matches = 0;
+  keywords.forEach(k => {
+    if (answer.toLowerCase().includes(k)) matches++;
+  });
+  const confidence = Math.round((matches / keywords.length) * 100);
+  score += confidence;
+  answers.push({ q: questions[currentQ].q, a: answer, score: confidence });
+
+  gauge.data.datasets[0].data = [confidence, 100 - confidence];
+  gauge.update();
+
+  currentQ++;
+  updateQuestionList();
+}
+
+// Questions List
+function updateQuestionList() {
+  questionList.innerHTML = questions.map((q, i) => `
+    <li class="list-group-item ${i < currentQ ? 'text-success' : i === currentQ ? 'bg-primary text-white' : 'text-muted'}">
+      ${i < currentQ ? '✓' : i === currentQ ? '▶' : (i + 1)} ${q.q}
+    </li>
+  `).join('');
+}
+updateQuestionList();
+
+// Ask Next
+async function askNext() {
+  if (currentQ >= questions.length) {
+    endInterview();
+    return;
+  }
+  await new Promise(r => setTimeout(r, 1500));
+  const q = questions[currentQ].q;
+  addMessage(q, 'bot');
+  addTranscript(q, 'Interviewer');
+  await speak(q);
+  startListening();
+}
+
+// Start Interview
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+
+startBtn.addEventListener('click', async () => {
+  try {
+    // Reset all states
+    currentQ = 0;
+    score = 0;
+    answers = [];
+    transcript = [];
+    
+    // Clear UI
+    chatBox.innerHTML = '';
+    transcriptBox.innerHTML = '';
+    
+    // Update UI states
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    statusBadge.textContent = "Starting...";
+    statusBadge.className = "badge bg-primary fs-5 px-4 py-3";
+    
+    // Reset and start timer
+    startTime = Date.now();
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(updateTimer, 1000);
+    
+    // Reset confidence meter
+    gauge.data.datasets[0].data = [0, 100];
+    gauge.update();
+    
+    // Reset question list
+    updateQuestionList();
+    
+    // Add welcome message
+    addMessage("Welcome to your AI interview. Let's begin!");
+    addTranscript("Interview started", "System");
+    
+    // Ensure video is ready
+    video.src = "silent.mp4";
+    await video.play();
+    
+    // Start interview flow
+    await speak("Welcome! I'm your AI interviewer. Let's begin.");
+    await askNext();
+    
+  } catch (error) {
+    console.error('Error starting interview:', error);
+    // Reset to initial state if error occurs
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    statusBadge.textContent = "Ready";
+    statusBadge.className = "badge bg-success fs-5 px-4 py-3";
+    alert('There was an error starting the interview. Please try again.');
+  }
+});
+
+// Stop
+document.getElementById('stopBtn').onclick = () => {
+  recognition?.stop();
+  synth.cancel();
+  clearInterval(timerInterval);
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+  if (isRecording) toggleRecording();
+  endInterview();
+};
+
+// Record Toggle
+document.getElementById('recordBtn').onclick = toggleRecording;
+function toggleRecording() {
+  if (isRecording) {
+    mediaRecorder.stop();
+    recordedChunks = [];
+    isRecording = false;
+    document.getElementById('recordingText').style.display = 'none';
+    document.getElementById('recordBtn').classList.remove('btn-danger');
+    document.getElementById('recordBtn').innerHTML = '<i class="fas fa-circle"></i>';
+  } else {
+    recordedChunks = [];
+    mediaRecorder.start();
+    isRecording = true;
+    document.getElementById('recordingText').style.display = 'block';
+    document.getElementById('recordBtn').classList.add('btn-danger');
+    document.getElementById('recordBtn').innerHTML = '<i class="fas fa-stop"></i>';
+  }
+}
+
+// Mute
+document.getElementById('muteBtn').onclick = () => {
+  isMuted = !isMuted;
+  userCamera.srcObject.getAudioTracks()[0].enabled = !isMuted;
+  document.querySelector('#muteBtn i').className = isMuted ? 'fas fa-microphone-slash' : 'fas fa-microphone';
+};
+
+// End & Report
+function endInterview() {
+  const avg = Math.round(score / questions.length);
+  const time = timer.textContent;
+
+  const report = `
+    <div class="text-center mb-4">
+      <h1 class="display-4">Score: <strong class="text-warning">${avg}%</strong></h1>
+      <p>Duration: ${time} | Questions: ${questions.length}</p>
+    </div>
+    <div class="row">
+      ${answers.map(a => `
+        <div class="col-md-6 mb-3">
+          <div class="card bg-secondary text-white">
+            <div class="card-body">
+              <p><strong>Q:</strong> ${a.q}</p>
+              <p><strong>A:</strong> ${a.a}</p>
+              <span class="badge bg-${a.score >= 70 ? 'success' : 'warning'}">Score: ${a.score}%</span>
+            </div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+
+  document.getElementById('reportBody').innerHTML = report;
+  new bootstrap.Modal(document.getElementById('resultModal')).show();
+}
+
+// PDF Download
+document.getElementById('downloadPDF').onclick = () => {
+  const { jsPDF } = window.jspdf;
+  html2canvas(document.getElementById('reportBody')).then(canvas => {
+    const img = canvas.toDataURL('image/png');
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    pdf.addImage(img, 'PNG', 10, 10, 190, 0);
+    pdf.save('Interview-Report.pdf');
+  });
+};
+
+// Fullscreen & Dark Mode
+document.getElementById('fullscreenBtn').onclick = () => document.documentElement.requestFullscreen();
+document.getElementById('darkModeBtn').onclick = () => document.body.classList.toggle('bg-black');
+
+// Enhanced chat functionality
+const chatInput = document.getElementById('chatInput');
+const chatSendBtn = document.getElementById('chatSendBtn');
+
+function sendChat() {
+  const message = chatInput.value.trim();
+  if (message) {
+    addMessage(message, 'user');
+    addTranscript(message, 'You (chat)');
+    chatInput.value = '';
+  }
+}
+
+chatInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    sendChat();
+  }
+});
+chatSendBtn.addEventListener('click', sendChat);
+
+// Participant panel controls
+const layoutToggleBtn = document.getElementById('layoutToggleBtn');
+const screenShareBtn = document.getElementById('screenShareBtn');
+const raiseHandBtn = document.getElementById('raiseHandBtn');
+
+// Layout toggle (Gallery/Speaker view)
+let isGalleryView = false;
+layoutToggleBtn.addEventListener('click', () => {
+  isGalleryView = !isGalleryView;
+  const videoArea = document.querySelector('.col-lg-8');
+  videoArea.classList.toggle('gallery-view', isGalleryView);
+  layoutToggleBtn.classList.toggle('active');
+  // Adjust video object-fit
+  video.style.objectFit = isGalleryView ? 'contain' : 'cover';
+});
+
+// Screen share simulation
+let isScreenSharing = false;
+screenShareBtn.addEventListener('click', () => {
+  isScreenSharing = !isScreenSharing;
+  screenShareBtn.classList.toggle('active');
+  screenShareBtn.classList.toggle('btn-warning');
+  
+  if (isScreenSharing) {
+    // Create screen share overlay
+    const overlay = document.createElement('div');
+    overlay.id = 'screenShareOverlay';
+    overlay.className = 'position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center';
+    overlay.style.background = 'linear-gradient(135deg, #0f172a, #1e293b)';
+    overlay.style.zIndex = '10';
+    overlay.innerHTML = `
+      <div class="text-center">
+        <div class="display-1 mb-3"><i class="fas fa-desktop text-info"></i></div>
+        <h4>Screen Sharing Active</h4>
+        <p class="text-muted">Your screen is visible to other participants</p>
+      </div>
+    `;
+    document.querySelector('.col-lg-8').appendChild(overlay);
+  } else {
+    // Remove screen share overlay
+    document.getElementById('screenShareOverlay')?.remove();
+  }
+});
+
+// Raise hand with visual feedback
+let handRaised = false;
+raiseHandBtn.addEventListener('click', () => {
+  handRaised = !handRaised;
+  raiseHandBtn.classList.toggle('active');
+  raiseHandBtn.classList.toggle('btn-info');
+  
+  if (handRaised) {
+    statusBadge.innerHTML = '✋ Hand Raised';
+    statusBadge.className = 'badge bg-info fs-5 px-4 py-3';
+    // Add floating hand animation
+    const hand = document.createElement('div');
+    hand.className = 'position-fixed';
+    hand.style.cssText = 'top:20px; right:20px; animation: float 2s ease-in-out infinite;';
+    hand.innerHTML = '<span class="badge bg-info">✋ Hand Raised</span>';
+    document.body.appendChild(hand);
+    setTimeout(() => {
+      handRaised = false;
+      raiseHandBtn.classList.remove('active', 'btn-info');
+      hand.remove();
+      if (statusBadge.innerHTML === '✋ Hand Raised') {
+        statusBadge.textContent = 'Ready';
+        statusBadge.className = 'badge bg-success fs-5 px-4 py-3';
+      }
+    }, 5000);
+  }
+});
+
+// Add some CSS for animations
+const style = document.createElement('style');
+style.textContent = `
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  .gallery-view #interviewerVideo {
+    object-fit: contain !important;
+    background: #0f172a;
+  }
+  #screenShareOverlay {
+    animation: fadeIn 0.3s ease-out;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .video-transition {
+    transition: opacity 0.5s ease-in-out, transform 0.3s ease-in-out;
+  }
+  .interviewer-container {
+    position: relative;
+    overflow: hidden;
+  }
+  .interviewer-container::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: radial-gradient(circle at center, transparent 0%, rgba(0,0,0,0.2) 100%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+  }
+  .interviewer-container.speaking::after {
+    opacity: 1;
+  }
+  .interviewer-container.speaking #interviewerVideo {
+    transform: scale(1.02);
+  }
+`;
+document.head.appendChild(style);
+</script>
+<script> 
+  console.log('ideled');
+</script>
+</body>
+</html>
